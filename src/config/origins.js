@@ -1,8 +1,9 @@
 import { config } from './app.js';
 
 // Use the same storefront origins for preflight and the subsequent request.
+export const productionStorefront = 'https://meowstore.vercel.app';
 const storefronts = new Set([
-  'https://meowstore.vercel.app',
+  productionStorefront,
   'http://localhost:5173',
   'http://localhost:5174',
   'http://localhost:3000',

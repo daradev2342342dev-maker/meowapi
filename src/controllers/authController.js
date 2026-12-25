@@ -1,3 +1,4 @@
+import { productionStorefront } from '../config/origins.js';
 import { isDashboardRole, googleOnly, allowSession, verifiedGoogleEmail, linkStoreAdmin } from '../services/googleAdmin.js';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
@@ -286,6 +287,24 @@ export const login = async (req, res, next) => {
   } catch (error) {
     next(error);
   }
+};
+
+export const describeGoogleLogin = (req, res) => {
+  const customer = productionStorefront + '/customer-login';
+  const admin = productionStorefront + '/admin/login';
+  res.vary('Accept').set('Cache-Control', 'no-store');
+  if (req.accepts(['json', 'html']) === 'html') {
+    return res.redirect(302, req.query.adminOnly === 'true' ? admin : customer);
+  }
+  return res.json({
+    success: true,
+    message: 'Start Google sign-in on the storefront. Exchange the Supabase session token using POST.',
+    data: {
+      customer, admin,
+      method: 'POST', path: '/api/auth/google',
+      body: { accessToken: '<Supabase access token>', adminOnly: false }
+    }
+  });
 };
 
 export const googleLogin = async (req, res, next) => {

@@ -116,6 +116,20 @@ async function runTests() {
     assert.strictEqual(healthRes.data.status, 'OK');
     console.log('✅ Health check passed');
 
+    const googleGuide = await api.get('/auth/google');
+    assert.equal(googleGuide.status, 200);
+    assert.equal(googleGuide.data.data.method, 'POST');
+    assert.equal(googleGuide.data.data.path, '/api/auth/google');
+    for (const adminOnly of [false, true]) {
+      const visit = await api.get('/auth/google', {
+        headers: { Accept: 'text/html,application/xhtml+xml,*/*;q=0.8' },
+        params: { adminOnly, next: 'https://example.invalid', accessToken: 'ignored' },
+        maxRedirects: 0
+      });
+      assert.equal(visit.status, 302);
+      assert.equal(visit.headers.location, storefront + (adminOnly ? '/admin/login' : '/customer-login'));
+    }
+    console.log('Google browser redirects and JSON guide passed');
     const authGuide = await api.get('/auth');
     assert.equal(authGuide.status, 200);
     assert.equal(authGuide.data.data.login.path, '/api/auth/login');

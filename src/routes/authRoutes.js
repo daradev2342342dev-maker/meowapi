@@ -2,6 +2,7 @@ import { googleOnly } from '../services/googleAdmin.js';
 import { Router } from 'express';
 import {
   describeAuth,
+  describeGoogleLogin,
   register,
   login,
   googleLogin,
@@ -41,6 +42,7 @@ router.post('/logout-all', authenticateToken, logoutAll);
 
 router.post('/register', authLimiter, validate(registerSchema), register);
 router.post(['/', '/login'], authLimiter, validate(loginSchema), login);
+router.get('/google', describeGoogleLogin);
 router.post('/google', authLimiter, googleLogin);
 router.get('/me', authenticateToken, getMe);
 router.put('/profile', authenticateToken, updateProfile);
