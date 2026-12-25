@@ -373,6 +373,25 @@ async function runTests() {
     assert.ok(dashRes.data.data.systemHealth.backend.status === 'healthy');
     console.log('✅ Admin dashboard metrics verified');
 
+    for (const [path, destination] of [
+      ['/auth/me','/user/dashboard'], ['/wallet/balance','/user/dashboard'],
+      ['/orders/my-orders','/user/orders'], ['/admin/dashboard','/admin'],
+      ['/orders/admin/all','/admin/orders'], ['/admin/security/logs','/admin/security'],
+      ['/payments/admin/all','/admin/payments'], ['/games/admin/all','/admin/games']
+    ]) {
+      const anonymous = await api.get(path);
+      assert.equal(anonymous.status,401);
+      assert.equal(anonymous.data.error,'UNAUTHORIZED');
+      const visit = await api.get(path+'?next=https://example.invalid', {
+        headers:{Accept:'text/html,application/xhtml+xml,*/*;q=0.8'},maxRedirects:0
+      });
+      assert.equal(visit.status,302);
+      assert.equal(new URL(visit.headers.location).pathname,destination);
+      assert.equal(new URL(visit.headers.location).search,'');
+    }
+    assert.equal((await api.get('/auth/me',auth)).status,200);
+    assert.equal((await api.get('/admin/dashboard',auth)).status,403);
+    assert.equal((await api.post('/wallet/pay',{}, {headers:{Accept:'text/html'}})).status,401);
     const views = ['profile','balance','games','orders','deposits','products?game_code=mlbb','check_order?id=123'];
     for (const view of views) {
       const path = '/games/provider/' + view;

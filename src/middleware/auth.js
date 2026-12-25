@@ -4,14 +4,43 @@ import { config } from '../config/app.js';
 import { db, getSupabase, isUsingLiveSupabase } from '../config/supabase.js';
 import { securityService } from '../services/securityService.js';
 
+// Address-bar visits cannot send the JWT stored by the storefront.
+function browserDestination(path) {
+  const provider = path.match(/^\/api\/(?:(?:v1\/)?games?\/|v1\/)?(profile|categories|products|check[-_]order)$/);
+  if (provider) {
+    const view = provider[1] === 'categories' ? 'games' : provider[1].replace('-', '_');
+    return '/admin/topupfox?view=' + view;
+  }
+  if (path === '/api/auth/me' || path === '/api/wallet/balance') return '/user/dashboard';
+  if (path === '/api/orders/my-orders') return '/user/orders';
+  if (path === '/api/notifications') return '/user/notifications';
+  if (path === '/api/support/my-tickets') return '/contact';
+  if (path.startsWith('/api/admin/security')) return '/admin/security';
+  if (path === '/api/admin/activity-logs') return '/admin/audit';
+  if (path === '/api/admin/settings') return '/admin/settings';
+  if (path.startsWith('/api/payments/')) return '/admin/payments';
+  if (/^\/api\/uploads?\//.test(path)) return '/admin/media';
+  if (path === '/api/support/admin/all') return '/admin/tickets';
+  if (path === '/api/v1/game/admin/all') return '/admin/games';
+  const resource = path.match(/^\/api\/(users|games|orders|stock|coupons)\/admin\/all$/);
+  return resource ? '/admin/' + resource[1] : '/admin';
+}
+
 export const authenticateToken = async (req, res, next) => {
   const authHeader = req.headers['authorization'];
   const token = authHeader && authHeader.split(' ')[1];
 
   if (!token) {
+    if (req.method === 'GET' && !authHeader && req.get('accept')?.includes('text/html') &&
+        req.accepts(['json', 'html']) === 'html') {
+      const path = req.originalUrl.split('?')[0].replace(/\/+$/, '');
+      const target = new URL(browserDestination(path), config.frontendUrl);
+      return res.set('Cache-Control', 'no-store').redirect(302, target.href);
+    }
+    res.set('WWW-Authenticate', 'Bearer');
     return res.status(401).json({
       success: false,
-      message: 'Access denied. No authentication token provided.',
+      message: 'Sign in to Meow Store and send the store token in the Authorization header as Bearer <token>.',
       data: null,
       error: 'UNAUTHORIZED'
     });
