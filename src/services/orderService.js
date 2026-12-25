@@ -9,7 +9,51 @@ import { emailService } from './emailService.js';
 import { telegramService } from './telegramService.js';
 import { logger } from '../utils/logger.js';
 
+async function checkoutPackage(packageId, quantity) {
+  let pkg, game;
+  if (isUsingLiveSupabase()) {
+    const { data, error } = await getSupabase().from('packages')
+      .select('*,game:games(id,slug,name,status,deleted_at,logo,banner)').eq('id', packageId).maybeSingle();
+    if (error && error.code !== '22P02') {
+      throw Object.assign(new Error('Unable to check package availability.'), { statusCode: 503 });
+    }
+    pkg = data;
+    game = data?.game;
+  } else {
+    pkg = db.packages.find(p => p.id === packageId);
+    game = db.games.find(g => g.id === pkg?.game_id);
+  }
+  if (!isStorePackage(pkg) || !game || game.deleted_at || game.status !== 'active') {
+    throw Object.assign(new Error('Package unavailable. Refresh and choose another package.'), {statusCode:409});
+  }
+
+  const isDigitalCode = pkg.stock_type === 'digital_code' || pkg.stock_type === 'voucher';
+
+  if (isDigitalCode && !isUsingLiveSupabase()) {
+    const count = db.stock_items.filter(s => s.package_id === packageId && s.status === 'available').length;
+    if (count < quantity) throw Object.assign(new Error('This package is out of stock'), { statusCode: 409 });
+  } else if (isDigitalCode) {
+    const { count, error } = await getSupabase().from('stock_items').select('id', { count: 'exact', head: true })
+      .eq('package_id', packageId).eq('status', 'available');
+    if (error) throw error;
+    if (count < quantity) throw Object.assign(new Error('This package is out of stock'), { statusCode: 409 });
+  }
+  return { pkg, game, isDigitalCode };
+}
+
 export const orderService = {
+  async checkAvailability(packageId) {
+    try {
+      const { pkg, game, isDigitalCode } = await checkoutPackage(packageId, 1);
+      if (!isDigitalCode) await topupFox.requireFunds(game.slug, pkg.provider_product_code);
+      return { available: true };
+    } catch (error) {
+      if (error.statusCode === 409) return { available: false, message: error.message };
+      throw error;
+    }
+  },
+
+
   /**
    * Create new verified order
    * Strictly calculates price from DB, never trusting client numbers
@@ -39,29 +83,7 @@ export const orderService = {
       username
     });
 
-    // 1. Fetch package from database
-    let pkg = null;
-    let game = null;
-
-    if (isUsingLiveSupabase()) {
-      const supabase = getSupabase();
-      const { data: p } = await supabase.from('packages').select('*').eq('id', packageId).single();
-      pkg = p;
-      if (pkg?.game_id) {
-        const { data: g } = await supabase.from('games').select('*').eq('id', pkg.game_id).single();
-        game = g;
-      }
-    } else {
-      pkg = db.packages.find(p => p.id === packageId);
-      if (pkg?.game_id) {
-        game = db.games.find(g => g.id === pkg.game_id);
-      }
-    }
-
-    if (!isStorePackage(pkg) || !game || game.deleted_at || game.status !== 'active') {
-      throw Object.assign(new Error('Package unavailable. Refresh and choose another package.'), {statusCode:409});
-    }
-
+    const { pkg, game, isDigitalCode } = await checkoutPackage(packageId, quantity);
     if (orderData.expectedPrice != null && Number(pkg.price) !== orderData.expectedPrice) {
       throw Object.assign(new Error('The selling price changed. Refresh to review it before paying.'), {statusCode:409});
     }
@@ -69,14 +91,6 @@ export const orderService = {
     // 1b. Enforce in-game nickname verification for direct top-up products
     let verifiedInGameName = username ? String(username).trim() : '';
     const cleanPlayerId = String(playerId || '').trim();
-    const isDigitalCode = pkg.stock_type === 'digital_code' || pkg.stock_type === 'voucher';
-
-    if (isUsingLiveSupabase() && isDigitalCode) {
-      const { count, error } = await getSupabase().from('stock_items').select('id', { count: 'exact', head: true })
-        .eq('package_id', packageId).eq('status', 'available');
-      if (error) throw error;
-      if (count < quantity) throw Object.assign(new Error('This package is out of stock'), { statusCode: 409 });
-    }
     if (!isDigitalCode) {
       verifiedInGameName = await topupFox.verifyPackage(game?.slug, pkg.provider_product_code, cleanPlayerId, serverId, quantity);
     }

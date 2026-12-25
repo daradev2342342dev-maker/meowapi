@@ -97,10 +97,11 @@ export const topupFox = {
       throw failure('This package is unavailable. Select another package.', 409);
     }
     const { balance } = await this.getProfile();
-    if (!Number.isFinite(balance) || balance < item.price) {
+    if (!Number.isFinite(balance)) throw failure('Unable to check delivery availability.');
+    if (balance < item.price) {
       throw failure(admin
         ? 'Check the TopupFox balance and fund the reseller account before retrying.'
-        : 'Automatic top-up is temporarily unavailable for this package. Please try again later.', 503);
+        : 'This package is temporarily out of stock. Choose another package or check again later.', 409);
     }
   },
   async verifyPackage(slug, itemCode, player, server, quantity) {

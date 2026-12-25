@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import {
+  describeCheckout,
   createOrder,
   getOrderById,
   getOrderStatus,
@@ -17,6 +18,7 @@ import { createOrderSchema } from '../validators/schemas.js';
 const router = Router();
 
 // Public / Guest / Customer Checkout
+router.get('/', describeCheckout);
 router.post('/', optionalAuth, validate(createOrderSchema), createOrder);
 router.get('/track/:orderId', trackOrder);
 router.get('/detail/:orderId', optionalAuth, getOrderById);

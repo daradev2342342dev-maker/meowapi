@@ -3,6 +3,26 @@ import { deliveryService } from '../services/deliveryService.js';
 import { auditService } from '../services/auditService.js';
 import { db, getSupabase, isUsingLiveSupabase } from '../config/supabase.js';
 
+export const describeCheckout = async (req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  const { packageId } = req.query;
+  if (packageId === undefined) {
+    return res.json({ success: true, data: {
+      method: 'POST', path: '/api/orders', availability: 'GET /api/orders?packageId=<packageId>',
+      myOrders: 'GET /api/orders/my-orders (requires sign-in)',
+      message: 'Select a package in the store to order. This page does not create an order.'
+    } });
+  }
+  if (typeof packageId !== 'string' || !/^[a-zA-Z0-9_-]{1,100}$/.test(packageId)) {
+    return res.status(400).json({ success: false, message: 'Invalid package ID.' });
+  }
+  try {
+    return res.json({ success: true, data: await orderService.checkAvailability(packageId) });
+  } catch (error) {
+    next(error);
+  }
+};
+
 export const createOrder = async (req, res, next) => {
   try {
     const clientMeta = {

@@ -212,10 +212,19 @@ async function runTests() {
     assert.equal(gameDetailRes.data.data.packages.length,mlbbGame.package_count);
     const initialOrders = db.orders.length;
     resellerBalance = 0;
+    assert.equal((await api.get('/orders')).data.data.method,'POST');
+    const availability = () => api.get('/orders',{params:{packageId:selectedPkg.id}});
+    const unavailable = await availability();
+    assert.equal(unavailable.status,200);
+    assert.equal(unavailable.data.data.available,false);
+    assert.equal('balance' in unavailable.data.data,false);
+    assert.equal((await api.get('/orders?packageId=')).status,400);
     const blocked = await api.post('/orders',{packageId:selectedPkg.id, playerId:'12345',serverId:'123'});
-    assert.equal(blocked.status,503);
+    assert.equal(blocked.status,409);
     assert.equal(db.orders.length,initialOrders);
     resellerBalance = 0.58;
+    assert.deepEqual((await availability()).data.data,{available:true});
+    assert.equal(db.orders.length,initialOrders);
     const stale = await api.post('/orders',{packageId:selectedPkg.id, playerId:'12345',serverId:'123',expectedPrice:0.01});
     assert.equal(stale.status,409);
     assert.match(stale.data.message,/price changed/);
@@ -283,7 +292,7 @@ async function runTests() {
     assert.equal((await toggle(true)).status, 200);
     assert.equal(await active(), true);
     resellerBalance = 0.57;
-    assert.equal((await create()).status,503);
+    assert.equal((await create()).status,409);
     assert.equal(sessions.size,0);
     resellerBalance = 100;
     const [first, second] = await Promise.all([create(),create()]);
@@ -340,7 +349,7 @@ async function runTests() {
     },auth)).data.data.order;
     const spend = () => api.post('/wallet/pay',{ order_id: purchase.order_id, amount: -100 },auth);
     resellerBalance = 0;
-    assert.equal((await spend()).status,503);
+    assert.equal((await spend()).status,409);
     assert.equal((await api.get('/wallet/balance',auth)).data.data.balance,2.50);
     resellerBalance = 100;
     assert.equal((await spend()).status,200);
@@ -500,7 +509,7 @@ async function runTests() {
       const before = deliveries;
       resellerBalance = 0;
       const retry = await api.post('/orders/admin/'+row.order_id+'/retry-delivery',{},admin);
-      assert.equal(retry.status,503);
+      assert.equal(retry.status,409);
       assert.equal(deliveries,before);
       assert.equal(row.order_status,'paid');
       resellerBalance = 100;
