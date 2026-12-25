@@ -1,6 +1,7 @@
 import { startDeliveryPolling } from './services/deliveryService.js';
 import express from 'express';
 import cors from 'cors';
+import { isStorefront } from './config/origins.js';
 import helmet from 'helmet';
 import morgan from 'morgan';
 import { config } from './config/app.js';
@@ -65,20 +66,8 @@ app.use(helmet({
 }));
 
 
-const allowedOrigins = [
-  config.frontendUrl,
-  'http://localhost:5173',
-  'http://localhost:3000',
-  'http://127.0.0.1:5173'
-];
-
 app.use(cors({
-  origin: (origin, callback) => {
-    if (!origin || allowedOrigins.includes(origin)) {
-      return callback(null, true);
-    }
-    return callback(null, false);
-  },
+  origin: (origin, callback) => callback(null, !origin || isStorefront(origin)),
   credentials: true
 }));
 

@@ -1,3 +1,4 @@
+import { acceptsBrowserSource } from '../config/origins.js';
 import { securityService } from '../services/securityService.js';
 import { logger } from '../utils/logger.js';
 
@@ -84,26 +85,8 @@ export const csrfGuard = (req, res, next) => {
     return next();
   }
 
-  // Check Origin or Referer for browser requests
-  const origin = req.headers['origin'] || req.headers['referer'];
-  if (!origin) {
-    // Non-browser client or direct curl/tools - allowed
-    return next();
-  }
-
-  const allowedOrigins = [
-    process.env.FRONTEND_URL,
-    'http://localhost:5173',
-    'http://localhost:5002',
-    'http://localhost:3000',
-    'http://127.0.0.1:5173',
-    'http://127.0.0.1:5002'
-  ];
-
-  const isAllowed = allowedOrigins.some(ao => ao && (origin === ao || origin.startsWith(ao + '/')));
-
-  if (!isAllowed) {
-    logger.warn('CSRF origin mismatch rejected', { origin, path: req.path });
+  if (!acceptsBrowserSource(req.headers.origin, req.headers.referer)) {
+    logger.warn('CSRF origin mismatch rejected', { origin: req.headers.origin, path: req.path });
     return res.status(403).json({
       success: false,
       message: 'Cross-site request blocked by security policy.',

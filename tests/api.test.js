@@ -58,6 +58,30 @@ async function runTests() {
   });
 
   try {
+    const storefront = 'https://meowstore.vercel.app';
+    const preflight = origin => api.options('/auth/google', {headers:{
+      Origin:origin, 'Access-Control-Request-Method':'POST',
+      'Access-Control-Request-Headers':'authorization,content-type'
+    }});
+    for (const origin of [storefront, 'http://localhost:5173', 'http://localhost:5174']) {
+      const check = await preflight(origin);
+      assert.equal(check.status,204);
+      assert.equal(check.headers['access-control-allow-origin'], origin);
+      assert.match(check.headers['access-control-allow-methods'],/POST/);
+      assert.match(check.headers['access-control-allow-headers'],/authorization/i);
+      assert.match(check.headers['access-control-allow-headers'],/content-type/i);
+      const login = await api.post('/auth/google',{}, {headers:{Origin:origin}});
+      assert.equal(login.status,401);
+      assert.equal(login.headers['access-control-allow-origin'],origin);
+    }
+    const untrusted = storefront + '.example.invalid';
+    assert.equal((await preflight(untrusted)).headers['access-control-allow-origin'],undefined);
+    const denied = await api.post('/auth/google',{}, {headers:{Origin:untrusted}});
+    assert.equal(denied.status,403);
+    assert.equal(denied.data.error,'CSRF_REJECTED');
+    assert.equal((await api.post('/auth/google',{}, {headers:{Referer:storefront+'/admin/login'}})).status,401);
+    console.log('Google CORS preflight, login and origin rejection passed');
+
     // Exercise the HTTP adapter locally without consuming gateway quota.
     const gateway = http.createServer((req, res) => {
       if (req.headers.authorization !== 'Bearer fake') return res.writeHead(401).end();
