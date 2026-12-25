@@ -221,6 +221,11 @@ async function runTests() {
     assert.equal((await api.get('/orders?packageId=')).status,400);
     const blocked = await api.post('/orders',{packageId:selectedPkg.id, playerId:'12345',serverId:'123'});
     assert.equal(blocked.status,409);
+    assert.equal(blocked.data.error,'PACKAGE_UNAVAILABLE');
+    assert.equal(blocked.data.data,null);
+    assert.doesNotMatch(JSON.stringify(blocked.data),/balance|stack|topupfox/i);
+    resellerBalance = NaN;
+    assert.equal((await availability()).status,503);
     assert.equal(db.orders.length,initialOrders);
     resellerBalance = 0.58;
     assert.deepEqual((await availability()).data.data,{available:true});

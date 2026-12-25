@@ -49,7 +49,10 @@ export const topupFox = {
   },
   async getProfile() {
     const profile = await call(() => client.me());
-    return { success: true, uid: client.uid, balance: Number(profile.balance) };
+    const raw = profile?.balance;
+    const balance = typeof raw === 'string' && raw.trim() ? Number(raw) : raw;
+    if (!Number.isFinite(balance)) throw failure('Unable to check delivery availability.');
+    return { success: true, uid: client.uid, balance };
   },
   async getCategories() {
     const list = await call(() => client.games());
@@ -99,9 +102,11 @@ export const topupFox = {
     const { balance } = await this.getProfile();
     if (!Number.isFinite(balance)) throw failure('Unable to check delivery availability.');
     if (balance < item.price) {
-      throw failure(admin
+      const error = failure(admin
         ? 'Check the TopupFox balance and fund the reseller account before retrying.'
         : 'This package is temporarily out of stock. Choose another package or check again later.', 409);
+      error.code = 'TOPUPFOX_LOW_BALANCE';
+      throw error;
     }
   },
   async verifyPackage(slug, itemCode, player, server, quantity) {
