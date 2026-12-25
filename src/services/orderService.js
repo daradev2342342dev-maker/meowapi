@@ -180,9 +180,17 @@ export const orderService = {
     return createdOrder;
   },
 
-  /**
-   * Get order by order ID
-   */
+  // A pending order can outlive the balance check at checkout.
+  async requireDeliveryFunds(order, admin = false) {
+    const pkg = isUsingLiveSupabase()
+      ? (await getSupabase().from('packages').select('stock_type').eq('id', order.package_id).single()).data
+      : db.packages.find(p => p.id === order.package_id);
+    if (!pkg) throw Object.assign(new Error('Package unavailable.'), { statusCode: 409 });
+    if (!['digital_code', 'voucher'].includes(pkg.stock_type)) {
+      await topupFox.requireFunds(order.game_slug, order.provider_product_code, undefined, admin);
+    }
+  },
+
   async getOrder(orderId) {
     if (isUsingLiveSupabase()) {
       const supabase = getSupabase();

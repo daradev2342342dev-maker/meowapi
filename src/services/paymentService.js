@@ -26,6 +26,7 @@ async function start(reference, userId = null, deposit = null) {
   if (!userId && (!payable(order) || order.payment_method === 'wallet')) {
     throw paymentError('Order missing or no longer payable', 409);
   }
+  if (!userId) await orderService.requireDeliveryFunds(order);
   if (existing) {
     if (existing.provider !== 'cutluy' || !['pending', 'expired', 'failed'].includes(existing.status) || !existing.response_payload?.qr_string) {
       throw paymentError('This payment session cannot be reused', 409);
@@ -99,6 +100,13 @@ export const paymentService = {
 
   async payWallet(reference, userId) {
     if (!userId || typeof reference !== 'string') throw paymentError('Order ID required');
+    const pending = await orderService.getOrder(reference);
+    if (!pending || pending.user_id !== userId || pending.payment_method !== 'wallet') {
+      throw paymentError('Invalid wallet order', 409);
+    }
+    if (pending.order_status === 'pending' && !pending.payment_transaction_id) {
+      await orderService.requireDeliveryFunds(pending);
+    }
     let order;
     if (isUsingLiveSupabase()) {
       const { data, error } = await getSupabase().rpc('pay_wallet_order', { ref: reference, owner_id: userId });

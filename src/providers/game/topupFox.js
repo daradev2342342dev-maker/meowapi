@@ -90,11 +90,24 @@ export const topupFox = {
         message:result.valid ? undefined : 'Player not found. Check your ID and server.' };
     } catch { return {valid:false, unavailable:true}; }
   },
+  async requireFunds(slug, itemCode, catalog, admin = false) {
+    const { products } = catalog ?? await this.getProducts(slug);
+    const item = products.find(p => p.product_code === itemCode);
+    if (!item || !Number.isFinite(item.price) || item.price <= 0) {
+      throw failure('This package is unavailable. Select another package.', 409);
+    }
+    const { balance } = await this.getProfile();
+    if (!Number.isFinite(balance) || balance < item.price) {
+      throw failure(admin
+        ? 'Check the TopupFox balance and fund the reseller account before retrying.'
+        : 'Automatic top-up is temporarily unavailable for this package. Please try again later.', 503);
+    }
+  },
   async verifyPackage(slug, itemCode, player, server, quantity) {
     if (!player || Number(quantity) !== 1) throw failure('Enter a player ID and select one top-up.', 400);
     if (!itemCode) throw failure('This package has no TopupFox item code.', 409);
     const catalog = await this.getProducts(slug);
-    if (!catalog.products.some(i => i.product_code === itemCode)) throw failure('This package is unavailable. Select another package.', 409);
+    await this.requireFunds(slug, itemCode, catalog);
     if (catalog.fields.includes('server_id') && !String(server || '').trim()) throw failure('Server ID is required.', 400);
     const result = await this.checkId({gameCode:slug,userId:player,zoneId:server});
     if (!result.valid) throw failure(result.message || 'Player verification unavailable.', result.unavailable ? 503 : 400);

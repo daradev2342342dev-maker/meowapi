@@ -22,8 +22,10 @@ topupFox.checkId = async () => ({ valid: true, username: 'Test Gamer' });
 let deliveries = 0;
 const { db } = await import('../src/config/supabase.js');
 const { deliveryService } = await import('../src/services/deliveryService.js');
+let resellerBalance = 100;
+topupFox.getProfile = async () => ({success:true, balance:resellerBalance});
 const getProviderCatalog = topupFox.getProducts;
-topupFox.getProducts = async () => ({success:true,fields:['player_id'],products:db.packages.map(p=>({product_code:p.provider_product_code}))});
+topupFox.getProducts = async () => ({success:true,fields:['player_id'],products:db.packages.map(p=>({price:0.58,product_code:p.provider_product_code}))});
 topupFox.createOrder = async () => ({id: ++deliveries, status:'success'});
 const sessions = new Map();
 cutLuyProvider.request = async (route, data) => {
@@ -208,6 +210,12 @@ async function runTests() {
     const selectedPkg = gameDetailRes.data.data.packages.find(p => p.provider_product_code === 'mlbb_86');
     assert.ok(selectedPkg);
     assert.equal(gameDetailRes.data.data.packages.length,mlbbGame.package_count);
+    const initialOrders = db.orders.length;
+    resellerBalance = 0;
+    const blocked = await api.post('/orders',{packageId:selectedPkg.id, playerId:'12345',serverId:'123'});
+    assert.equal(blocked.status,503);
+    assert.equal(db.orders.length,initialOrders);
+    resellerBalance = 0.58;
     const stale = await api.post('/orders',{packageId:selectedPkg.id, playerId:'12345',serverId:'123',expectedPrice:0.01});
     assert.equal(stale.status,409);
     assert.match(stale.data.message,/price changed/);
@@ -274,6 +282,10 @@ async function runTests() {
     assert.equal(sessions.size, 0);
     assert.equal((await toggle(true)).status, 200);
     assert.equal(await active(), true);
+    resellerBalance = 0.57;
+    assert.equal((await create()).status,503);
+    assert.equal(sessions.size,0);
+    resellerBalance = 100;
     const [first, second] = await Promise.all([create(),create()]);
     assert.equal(first.status, 200);
     assert.equal(first.data.data.paymentData.id, second.data.data.paymentData.id);
@@ -327,6 +339,10 @@ async function runTests() {
       customerEmail: testEmail, paymentMethod: 'wallet'
     },auth)).data.data.order;
     const spend = () => api.post('/wallet/pay',{ order_id: purchase.order_id, amount: -100 },auth);
+    resellerBalance = 0;
+    assert.equal((await spend()).status,503);
+    assert.equal((await api.get('/wallet/balance',auth)).data.data.balance,2.50);
+    resellerBalance = 100;
     assert.equal((await spend()).status,200);
     assert.equal((await spend()).status,200);
     assert.equal(deliveries,2);
@@ -463,6 +479,12 @@ async function runTests() {
         delivered_items:[], delivery_status:'processing', order_status:'paid' };
       db.orders.push(row);
       const before = deliveries;
+      resellerBalance = 0;
+      const retry = await api.post('/orders/admin/'+row.order_id+'/retry-delivery',{},admin);
+      assert.equal(retry.status,503);
+      assert.equal(deliveries,before);
+      assert.equal(row.order_status,'paid');
+      resellerBalance = 100;
       await Promise.all([deliveryService.processDelivery(row),deliveryService.processDelivery(row)]);
       assert.equal(row.order_status,'delivering');
       topupFox.checkOrder = async id => ({id,status});

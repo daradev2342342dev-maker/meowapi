@@ -262,6 +262,7 @@ export const adminRetryDelivery = async (req, res, next) => {
     if (!order.payment_transaction_id || !['paid','processing'].includes(order.order_status)) {
       return res.status(409).json({ success: false, message: 'Only paid, undelivered orders can be retried' });
     }
+    if (!order.delivered_items?.length) await orderService.requireDeliveryFunds(order, true);
     const result = await deliveryService.processDelivery(order);
 
     auditService.logAction({
